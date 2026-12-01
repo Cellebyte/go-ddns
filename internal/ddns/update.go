@@ -3,6 +3,7 @@ package ddns
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/netip"
 	"time"
 
@@ -90,21 +91,29 @@ func update(config config.DynDNS) error {
 }
 
 func UpdateDNS(config config.DynDNS) {
-	fmt.Println(time.Now().Format("15:04:05"), ":: Found config:", config)
 	ticker := time.NewTicker(config.RecordTTL / 3)
 	defer ticker.Stop()
 	fmt.Println(time.Now().Format("15:04:05"), ":: Update record", libdns.AbsoluteName(config.RecordName, config.Zone), "every", config.RecordTTL/3)
-	err := update(config)
-	if err != nil {
-		panic(fmt.Errorf("running update: %w", err))
-	}
+	runUpdates(context.Background(), ticker.C, func() error { return update(config) })
+}
+
+// runUpdates attempts an update immediately, then retries on the normal schedule,
+// even if the previous attempt failed. Updates never overlap.
+func runUpdates(ctx context.Context, ticks <-chan time.Time, update func() error) {
 	for {
-		t := <-ticker.C
-		// This code runs every third part of config.RecordTTL
-		fmt.Println(t.Format("15:04:05"), ":: Update record", libdns.AbsoluteName(config.RecordName, config.Zone))
-		err := update(config)
-		if err != nil {
-			panic(fmt.Errorf("%s :: running update: %w", t.Format("15:04:05"), err))
+		if ctx.Err() != nil {
+			return
+		}
+		if err := update(); err != nil {
+			log.Printf("running update: %v; will retry at the next scheduled update", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case _, ok := <-ticks:
+			if !ok {
+				return
+			}
 		}
 	}
 }
