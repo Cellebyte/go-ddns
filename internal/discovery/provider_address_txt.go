@@ -82,9 +82,8 @@ func (c AddressTxtClient) IPv4() (ip netip.Addr, err error) {
 		return ip, fmt.Errorf("getting endpoint %s: %w", c.endpoint.String(), err)
 	}
 	defer func() {
-		err := r.Body.Close()
-		if err != nil {
-			panic(fmt.Errorf("closing body: %w", err))
+		if closeErr := r.Body.Close(); closeErr != nil {
+			err = errors.Join(err, fmt.Errorf("closing body: %w", closeErr))
 		}
 	}()
 	byteString, err := io.ReadAll(r.Body)
@@ -104,9 +103,8 @@ func (c AddressTxtClient) IPv6() (ip netip.Addr, err error) {
 		return ip, fmt.Errorf("getting endpoint %s: %w", c.endpoint.String(), err)
 	}
 	defer func() {
-		err := r.Body.Close()
-		if err != nil {
-			panic(fmt.Errorf("closing body: %w", err))
+		if closeErr := r.Body.Close(); closeErr != nil {
+			err = errors.Join(err, fmt.Errorf("closing body: %w", closeErr))
 		}
 	}()
 	byteString, err := io.ReadAll(r.Body)

@@ -2,6 +2,7 @@ package doh
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -111,7 +112,7 @@ func (d Client) parse(dnsRawMessage []byte, queryType dnsmessage.Type) ([]string
 	return values, nil
 }
 
-func (d Client) get(dnsMessage string) ([]byte, error) {
+func (d Client) get(dnsMessage string) (body []byte, err error) {
 	// Using RFC 8484
 	// ref: https://datatracker.ietf.org/doc/html/rfc8484
 	q := d.endpoint.Query()
@@ -131,9 +132,8 @@ func (d Client) get(dnsMessage string) ([]byte, error) {
 		return []byte{}, fmt.Errorf("doing request %q: %w", req.URL.String(), err)
 	}
 	defer func() {
-		err := resp.Body.Close()
-		if err != nil {
-			panic(fmt.Errorf("closing body: %w", err))
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			err = errors.Join(err, fmt.Errorf("closing body: %w", closeErr))
 		}
 	}()
 	buf, err := io.ReadAll(resp.Body)
